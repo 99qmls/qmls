@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>3D爱心 · 浪漫纯音乐 · 生日快乐</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+            background-color: black;
+            color: white;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #datetime {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            font-size: 14px;
+            font-weight: 400;
+            color: rgba(255, 240, 245, 0.9);
+            background: rgba(10, 5, 20, 0.4);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            padding: 6px 18px;
+            border-radius: 40px;
+            border: 1px solid rgba(255, 180, 200, 0.3);
+            box-shadow: 0 0 15px rgba(255, 80, 120, 0.4);
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+        #message-container {
+            position: absolute;
+            bottom: 18%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            z-index: 20;
+            pointer-events: none;
+            padding: 0 20px;
+            box-sizing: border-box;
+        }
+        #current-message {
+            display: inline-block;
+            max-width: 90%;
+            font-size: clamp(20px, 7vw, 36px);
+            font-weight: 700;
+            line-height: 1.4;
+            color: #fff9f0;
+            text-shadow: 0 0 30px #ff7b9c, 0 0 60px #ff3b6f, 2px 2px 4px rgba(0,0,0,0.3);
+            background: rgba(20, 5, 15, 0.3);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 16px 30px;
+            border-radius: 60px;
+            border: 1px solid rgba(255, 200, 220, 0.5);
+            box-shadow: 0 10px 30px rgba(255, 62, 108, 0.3);
+            white-space: pre-wrap;
+            word-break: break-word;
+            animation: gentleGlow 3s infinite alternate;
+            transform: scale(1);
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+        @keyframes gentleGlow {
+            0% { text-shadow: 0 0 30px #ff7b9c, 0 0 60px #ff3b6f; border-color: rgba(255,200,220,0.5); }
+            100% { text-shadow: 0 0 50px #ff9fae, 0 0 90px #ff6b8b; border-color: rgba(255,220,240,0.8); }
+        }
+        #click-hint {
+            position: absolute;
+            bottom: 8%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            z-index: 25;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 16px;
+            font-weight: 300;
+            letter-spacing: 2px;
+            text-shadow: 0 0 15px rgba(255, 100, 150, 0.8);
+            pointer-events: none;
+            animation: hintFade 3s infinite alternate;
+            background: linear-gradient(90deg, transparent, rgba(255,200,220,0.2), transparent);
+            padding: 8px 0;
+            backdrop-filter: blur(2px);
+        }
+        @keyframes hintFade {
+            0% { opacity: 0.5; transform: scale(0.98); }
+            100% { opacity: 1; transform: scale(1.02); }
+        }
+        .hint {
+            position: absolute;
+            bottom: 15px;
+            right: 20px;
+            color: rgba(255,255,255,0.25);
+            font-size: 12px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        #music-toggle {
+            position: absolute;
+            top: 70px;
+            left: 20px;
+            z-index: 30;
+            background: rgba(20, 5, 15, 0.5);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 200, 220, 0.4);
+            border-radius: 40px;
+            padding: 10px 18px;
+            color: white;
+            font-size: 14px;
+            font-weight: 400;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 80, 120, 0.3);
+            transition: all 0.3s ease;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #music-toggle.playing {
+            background: rgba(255, 80, 120, 0.6);
+            border-color: rgba(255, 255, 255, 0.6);
+            box-shadow: 0 0 30px #ff3b6f;
+        }
+        #music-toggle:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <div id="datetime">加载中...</div>
+    <div id="message-container">
+        <div id="current-message">✨ 亲爱的乖乖，生日快乐呀 ✨</div>
+    </div>
+    <div id="click-hint">✨ 轻触屏幕，聆听浪漫纯音乐 ✨</div>
+    <div class="hint">❤️ 旋转爱心 · 微信分享 ❤️</div>
+    <div id="music-toggle">🎵 音乐播放中</div>
+
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        window.addEventListener('load', function() {
+            // --- 音频系统初始化 (兼容微信) ---
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            const audioCtx = new AudioContextClass();
+            
+            let bgmSource = null;
+            let bgmGainNode = null;
+            let isMusicPlaying = true;
+
+            // === 稳定浪漫纯音乐 (正弦波合成) ===
+            function createRomanticMusic() {
+                const sampleRate = audioCtx.sampleRate;
+                const duration = 20; // 20秒循环
+                const buffer = audioCtx.createBuffer(2, sampleRate * duration, sampleRate);
+                const channel0 = buffer.getChannelData(0);
+                const channel1 = buffer.getChannelData(1);
+
+                // 和弦进行: C - G - Am - F - C (每2秒一个和弦)
+                const chords = [
+                    { root: 261.63, type: 'major' }, // C4
+                    { root: 196.00, type: 'major' }, // G3
+                    { root: 220.00, type: 'minor' }, // A3 (Am)
+                    { root: 174.61, type: 'major' }, // F3
+                    { root: 261.63, type: 'major' }  // C4
+                ];
+
+                function getChordNotes(root, type) {
+                    if (type === 'major') {
+                        return [root, root * 5/4, root * 3/2]; // 大三和弦
+                    } else {
+                        return [root, root * 6/5, root * 3/2]; // 小三和弦
+                    }
+                }
+
+                for (let i = 0; i < channel0.length; i++) {
+                    const time = i / sampleRate;
+                    const loopTime = time % duration;
+
+                    // 当前和弦索引 (每2秒一个)
+                    const chordIndex = Math.floor(loopTime / 2) % chords.length;
+                    const chord = chords[chordIndex];
+                    const notes = getChordNotes(chord.root, chord.type);
+
+                    // 合成和弦
+                    let chordSum = 0;
+                    notes.forEach(freq => {
+                        chordSum += Math.sin(2 * Math.PI * freq * time) * 0.15;
+                        chordSum += Math.sin(4 * Math.PI * freq * time) * 0.05; // 八度
+                    });
+
+                    // 低音
+                    const bassFreq = chord.root / 2;
+                    chordSum += Math.sin(2 * Math.PI * bassFreq * time) * 0.2;
+
+                    // 简单旋律 (每4秒一个乐句)
+                    const melodyTime = loopTime % 4;
+                    let melodyFreq = 0;
+                    if (melodyTime < 1) melodyFreq = 523.25; // C5
+                    else if (melodyTime < 2) melodyFreq = 587.33; // D5
+                    else if (melodyTime < 3) melodyFreq = 659.25; // E5
+                    else melodyFreq = 698.46; // F5
+                    const melody = Math.sin(2 * Math.PI * melodyFreq * time) * 0.1;
+
+                    let sample = chordSum + melody;
+
+                    // 淡入淡出
+                    if (i < 0.1 * sampleRate) {
+                        sample *= i / (0.1 * sampleRate);
+                    }
+                    if (i > channel0.length - 0.1 * sampleRate) {
+                        sample *= (channel0.length - i) / (0.1 * sampleRate);
+                    }
+
+                    // 限幅
+                    if (sample > 0.8) sample = 0.8;
+                    if (sample < -0.8) sample = -0.8;
+
+                    channel0[i] = sample * 0.9;
+                    channel1[i] = sample;
+                }
+                return buffer;
+            }
+
+            const bgmBuffer = createRomanticMusic();
+
+            function startBGM() {
+                if (!audioCtx) return;
+                if (bgmSource) {
+                    try { bgmSource.stop(); } catch (e) {}
+                    bgmSource.disconnect();
+                }
+                bgmSource = audioCtx.createBufferSource();
+                bgmSource.buffer = bgmBuffer;
+                bgmSource.loop = true;
+                
+                bgmGainNode = audioCtx.createGain();
+                bgmGainNode.gain.value = 0.4;
+                
+                bgmSource.connect(bgmGainNode);
+                bgmGainNode.connect(audioCtx.destination);
+                
+                bgmSource.start();
+            }
+
+            function stopBGM() {
+                if (bgmSource) {
+                    try { bgmSource.stop(); } catch (e) {}
+                    bgmSource.disconnect();
+                    bgmSource = null;
+                }
+            }
+
+            const musicToggle = document.getElementById('music-toggle');
+            musicToggle.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (isMusicPlaying) {
+                    stopBGM();
+                    musicToggle.textContent = '🎵 音乐已关';
+                    musicToggle.classList.remove('playing');
+                } else {
+                    startBGM();
+                    musicToggle.textContent = '🎵 音乐播放中';
+                    musicToggle.classList.add('playing');
+                }
+                isMusicPlaying = !isMusicPlaying;
+            });
+
+            let bgmStarted = false;
+            function initBGMOnFirstInteraction() {
+                if (bgmStarted) return;
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().then(() => {
+                        startBGM();
+                        bgmStarted = true;
+                        musicToggle.classList.add('playing');
+                        isMusicPlaying = true;
+                    }).catch(e => console.log('音频启动失败', e));
+                } else if (audioCtx.state === 'running') {
+                    startBGM();
+                    bgmStarted = true;
+                    musicToggle.classList.add('playing');
+                    isMusicPlaying = true;
+                }
+            }
+
+            // --- Three.js 视觉部分 (爱心缩小适配手机) ---
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x08081a);
+            scene.fog = new THREE.FogExp2(0x08081a, 0.0022);
+
+            const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.5, 26);
+            camera.lookAt(0, 0.5, 0);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = false;
+            document.body.appendChild(renderer.domElement);
+            renderer.domElement.style.touchAction = 'none';
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableZoom = false;
+            controls.enablePan = false;
+            controls.enableRotate = false;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 1.2;
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.target.set(0, 0.5, 0);
+
+            // 灯光
+            const ambientLight = new THREE.AmbientLight(0x40406b);
+            scene.add(ambientLight);
+            const mainLight = new THREE.DirectionalLight(0xffbb99, 1.2);
+            mainLight.position.set(5, 10, 7);
+            scene.add(mainLight);
+            const fillLight = new THREE.DirectionalLight(0xaaccff, 0.8);
+            fillLight.position.set(-5, -2, 5);
+            scene.add(fillLight);
+            const pointLight1 = new THREE.PointLight(0xff4d6d, 1.2, 20);
+            pointLight1.position.set(3, 2, 3);
+            scene.add(pointLight1);
+            const pointLight2 = new THREE.PointLight(0x7aafff, 0.6, 20);
+            pointLight2.position.set(-3, 1.5, 4);
+            scene.add(pointLight2);
+
+            // 星星
+            const starGeometry = new THREE.BufferGeometry();
+            const starCount = 1500;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount * 3; i += 3) {
+                const r = 40 + Math.random() * 70;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos((Math.random() * 2) - 1);
+                starPositions[i] = Math.sin(phi) * Math.cos(theta) * r;
+                starPositions[i+1] = Math.sin(phi) * Math.sin(theta) * r;
+                starPositions[i+2] = Math.cos(phi) * r;
+            }
+            starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending });
+            const stars = new THREE.Points(starGeometry, starMaterial);
+            scene.add(stars);
+
+            // 环绕粒子
+            const extraParticlesGeo = new THREE.BufferGeometry();
+            const extraCount = 400;
+            const extraPositions = new Float32Array(extraCount * 3);
+            const extraColors = new Float32Array(extraCount * 3);
+            for (let i = 0; i < extraCount; i++) {
+                const angle = (i / extraCount) * Math.PI * 2;
+                const radius = 5.5 + Math.random() * 2.5;
+                const yOffset = (Math.random() - 0.5) * 4.5;
+                extraPositions[i*3] = Math.cos(angle) * radius;
+                extraPositions[i*3+1] = yOffset + 0.8;
+                extraPositions[i*3+2] = Math.sin(angle) * radius;
+                const color = new THREE.Color().setHSL(0.96 + Math.random()*0.1, 0.9, 0.6);
+                extraColors[i*3] = color.r;
+                extraColors[i*3+1] = color.g;
+                extraColors[i*3+2] = color.b;
+            }
+            extraParticlesGeo.setAttribute('position', new THREE.BufferAttribute(extraPositions, 3));
+            extraParticlesGeo.setAttribute('color', new THREE.BufferAttribute(extraColors, 3));
+            const extraParticlesMat = new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, opacity: 0.5, depthWrite: false });
+            const extraParticles = new THREE.Points(extraParticlesGeo, extraParticlesMat);
+            scene.add(extraParticles);
+
+            // 爱心粒子 (缩小)
+            const heartParticleCount = 4000;
+            const heartGeo = new THREE.BufferGeometry();
+            const positions = new Float32Array(heartParticleCount * 3);
+            const colors = new Float32Array(heartParticleCount * 3);
+            for (let i = 0; i < heartParticleCount; i++) {
+                const t = Math.random() * Math.PI * 2;
+                const scale = 0.8;
+                const x = 16 * Math.pow(Math.sin(t), 3) * scale;
+                const y = (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * scale;
+                const distFactor = 1.0 - Math.sqrt(x*x + y*y) / 12;
+                const zRange = 1.5 * Math.max(0.3, distFactor);
+                const z = (Math.random() - 0.5) * zRange * 2.2;
+                positions[i*3] = x + (Math.random() - 0.5) * 0.1;
+                positions[i*3+1] = y + 0.6;
+                positions[i*3+2] = z;
+                const rColor = new THREE.Color().setHSL(0.98 + (z*0.05), 0.9, 0.55 + y*0.02);
+                colors[i*3] = rColor.r;
+                colors[i*3+1] = rColor.g;
+                colors[i*3+2] = rColor.b;
+            }
+            heartGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            heartGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            // 粒子纹理
+            const particleCanvas = document.createElement('canvas');
+            particleCanvas.width = 32;
+            particleCanvas.height = 32;
+            const ctx = particleCanvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            gradient.addColorStop(0, 'rgba(255,255,255,1)');
+            gradient.addColorStop(0.6, 'rgba(255,200,200,0.9)');
+            gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 32, 32);
+            const particleTexture = new THREE.CanvasTexture(particleCanvas);
+
+            const heartMaterial = new THREE.PointsMaterial({
+                size: 0.19,
+                map: particleTexture,
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.95,
+                sizeAttenuation: true
+            });
+            const heart = new THREE.Points(heartGeo, heartMaterial);
+            scene.add(heart);
+
+            // 烟花系统
+            class FireworkParticle {
+                constructor() {
+                    this.position = new THREE.Vector3();
+                    this.velocity = new THREE.Vector3();
+                    this.color = new THREE.Color();
+                    this.life = 1.0;
+                    this.maxLife = 1.0;
+                }
+            }
+
+            class FireworksManager {
+                constructor(scene, maxParticles = 800) {
+                    this.scene = scene;
+                    this.particles = [];
+                    this.maxParticles = maxParticles;
+                    this.geometry = new THREE.BufferGeometry();
+                    this.material = new THREE.PointsMaterial({
+                        size: 0.3,
+                        map: particleTexture,
+                        blending: THREE.AdditiveBlending,
+                        vertexColors: true,
+                        depthWrite: false,
+                        transparent: true,
+                        sizeAttenuation: true
+                    });
+                    this.mesh = new THREE.Points(this.geometry, this.material);
+                    this.scene.add(this.mesh);
+                    this.positionsArray = new Float32Array(maxParticles * 3);
+                    this.colorsArray = new Float32Array(maxParticles * 3);
+                }
+
+                explode(count = 30, basePos = null) {
+                    if (!basePos) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const radius = 2.5 + Math.random() * 5;
+                        basePos = new THREE.Vector3(
+                            Math.cos(angle) * radius,
+                            1.0 + Math.random() * 4,
+                            Math.sin(angle) * radius
+                        );
+                    }
+                    
+                    for (let i = 0; i < count; i++) {
+                        if (this.particles.length >= this.maxParticles) {
+                            this.particles.shift();
+                        }
+                        const p = new FireworkParticle();
+                        p.position.copy(basePos);
+                        const speed = 0.18 + Math.random() * 0.25;
+                        p.velocity.set(
+                            (Math.random() - 0.5) * speed,
+                            (Math.random() - 0.2) * speed * 0.9 + 0.1,
+                            (Math.random() - 0.5) * speed
+                        );
+                        const hue = 0.95 + Math.random() * 0.2;
+                        p.color.setHSL(hue % 1.0, 0.9, 0.6 + Math.random() * 0.3);
+                        p.life = 1.0;
+                        p.maxLife = 1.0 + Math.random() * 1.2;
+                        this.particles.push(p);
+                    }
+                }
+
+                update(deltaTime) {
+                    if (this.particles.length === 0) return;
+                    for (let i = this.particles.length - 1; i >= 0; i--) {
+                        const p = this.particles[i];
+                        p.life -= deltaTime / p.maxLife;
+                        if (p.life <= 0) {
+                            this.particles.splice(i, 1);
+                            continue;
+                        }
+                        p.velocity.y -= 0.015 * deltaTime * 30;
+                        p.position.x += p.velocity.x * deltaTime * 20;
+                        p.position.y += p.velocity.y * deltaTime * 20;
+                        p.position.z += p.velocity.z * deltaTime * 20;
+                    }
+                    for (let i = 0; i < this.particles.length; i++) {
+                        const p = this.particles[i];
+                        this.positionsArray[i*3] = p.position.x;
+                        this.positionsArray[i*3+1] = p.position.y;
+                        this.positionsArray[i*3+2] = p.position.z;
+                        const alphaFactor = Math.min(1, p.life * 1.2);
+                        this.colorsArray[i*3] = p.color.r * alphaFactor;
+                        this.colorsArray[i*3+1] = p.color.g * alphaFactor;
+                        this.colorsArray[i*3+2] = p.color.b * alphaFactor;
+                    }
+                    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positionsArray.slice(0, this.particles.length*3), 3));
+                    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colorsArray.slice(0, this.particles.length*3), 3));
+                    this.geometry.setDrawRange(0, this.particles.length);
+                }
+            }
+
+            const fireworks = new FireworksManager(scene);
+
+            // 祝福语
+            const messages = [
+                "✨ 亲爱的乖乖，生日快乐呀 ✨",
+                "愿你在最好的年纪，眼里有星辰，心中有大海，活成最闪耀的自己。",
+                "永远自在欢喜，绝不委屈自己，你值得世间所有温柔与偏爱。",
+                "我们各自奔赴灿烂人生，也永远彼此陪伴、互相牵挂，不管走多远，我都一直在你身边。",
+                "愿时光温柔待你，前路繁花似锦，万事胜意，岁岁无忧，我的乖乖❤️"
+            ];
+            
+            let msgIndex = 0;
+            const msgElement = document.getElementById('current-message');
+            
+            function showNextMessage() {
+                msgElement.style.opacity = '0.7';
+                msgElement.style.transform = 'scale(0.95)';
+                setTimeout(() => {
+                    msgElement.textContent = messages[msgIndex];
+                    msgElement.style.opacity = '1';
+                    msgElement.style.transform = 'scale(1)';
+                    const count = 3 + Math.floor(Math.random() * 3);
+                    for (let i = 0; i < count; i++) {
+                        setTimeout(() => {
+                            fireworks.explode(30 + Math.floor(Math.random()*15));
+                        }, i * 150);
+                    }
+                    msgIndex = (msgIndex + 1) % messages.length;
+                }, 200);
+            }
+            
+            msgElement.textContent = messages[0];
+            setTimeout(() => {
+                fireworks.explode(40, new THREE.Vector3(0, 3.5, 2));
+                fireworks.explode(35, new THREE.Vector3(1.8, 2.5, -1.8));
+            }, 500);
+            
+            let messageInterval = setInterval(showNextMessage, 7000);
+
+            // 点击交互 (微信内需用户手势启动音乐)
+            function handleClick(e) {
+                e.preventDefault();
+                initBGMOnFirstInteraction();
+                fireworks.explode(35);
+                setTimeout(() => fireworks.explode(30), 80);
+                setTimeout(() => fireworks.explode(25), 160);
+                
+                const hint = document.getElementById('click-hint');
+                hint.style.color = 'rgba(255, 255, 180, 1)';
+                hint.style.textShadow = '0 0 30px #ffaa00';
+                setTimeout(() => {
+                    hint.style.color = 'rgba(255, 255, 255, 0.6)';
+                    hint.style.textShadow = '0 0 15px rgba(255, 100, 150, 0.8)';
+                }, 200);
+            }
+
+            renderer.domElement.addEventListener('touchstart', handleClick, { passive: false });
+            renderer.domElement.addEventListener('mousedown', handleClick);
+            renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            // 日期时间
+            function updateDateTime() {
+                const now = new Date();
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const day = String(now.getDate()).padStart(2, '0');
+                const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                const weekday = weekdays[now.getDay()];
+                let hours = now.getHours();
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const ampm = hours >= 12 ? '下午' : '上午';
+                hours = hours % 12 || 12;
+                document.getElementById('datetime').innerHTML = `${year}.${month}.${day} ${weekday} ${ampm} ${hours}:${minutes}`;
+            }
+            updateDateTime();
+            setInterval(updateDateTime, 1000);
+
+            // 动画循环
+            let clock = new THREE.Clock();
+            function animate() {
+                requestAnimationFrame(animate);
+                const delta = Math.min(clock.getDelta(), 0.1);
+                const elapsedTime = performance.now() / 1000;
+
+                controls.update();
+                stars.rotation.y += 0.00015;
+                stars.rotation.x += 0.00005;
+                extraParticles.rotation.y += 0.0012;
+
+                pointLight1.position.x = 3.5 + Math.sin(elapsedTime * 0.6) * 2.5;
+                pointLight1.position.z = 3 + Math.cos(elapsedTime * 0.7) * 2.5;
+                pointLight2.position.x = -3.5 + Math.sin(elapsedTime * 0.4) * 2.5;
+                pointLight2.position.z = 4 + Math.cos(elapsedTime * 0.5) * 2.2;
+
+                fireworks.update(delta);
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        });
+    </script>
+</body>
+</html>
